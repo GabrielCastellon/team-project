@@ -6,6 +6,7 @@ import interface_adapter.open_boards.OpenBoardPresenter;
 import use_case.edit_boards.EditBoardEditorData;
 import use_case.edit_boards.EditBoardOutputBoundary;
 import use_case.open_boards.OpenBoardOutputData;
+import use_case.open_boards.PinSummary;
 
 public final class EditBoardPresenter implements EditBoardOutputBoundary {
     private final BoardsViewModel viewModel;
@@ -26,9 +27,8 @@ public final class EditBoardPresenter implements EditBoardOutputBoundary {
 
     @Override
     public void presentSaved(OpenBoardOutputData data) {
-        BoardsState state = viewModel.getState();
-        state.addBoard(data.boardId(), data.boardName(), data.pins().size());
-        state.clearEditor();
+        updateCard(data);
+        viewModel.getState().clearEditor();
         new OpenBoardPresenter(viewModel).prepareSuccessView(data);
     }
 
@@ -39,6 +39,18 @@ public final class EditBoardPresenter implements EditBoardOutputBoundary {
         state.clearEditor();
         state.setError("Board not found.");
         viewModel.notifyStateChanged();
+    }
+
+    @Override
+    public void presentMoved(OpenBoardOutputData source, OpenBoardOutputData destination) {
+        updateCard(destination);
+        presentSaved(source);
+    }
+
+    private void updateCard(OpenBoardOutputData data) {
+        viewModel.getState().addBoard(data.boardId(), data.boardName(), data.pins().size(),
+                data.pins().stream().map(PinSummary::imageUrl)
+                        .filter(url -> url != null && !url.isBlank()).limit(3).toList());
     }
 
     @Override

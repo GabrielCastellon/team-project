@@ -23,7 +23,7 @@ public final class OpenBoardPresenter implements OpenBoardOutputBoundary {
     @Override
     public void prepareSuccessView(OpenBoardOutputData board) {
         var cards = board.pins().stream()
-                .map(pin -> new PinCard(pin.description(), pin.imageUrl(), pin.photographer()))
+                .map(pin -> new PinCard(pin.description(), pin.imageUrl(), pin.photographer(), pin.pinId()))
                 .toList();
         model.getState().setOpenedBoard(new OpenedBoard(board.boardId(), board.boardName(), cards));
         model.getState().setError("");

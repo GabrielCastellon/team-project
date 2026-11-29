@@ -13,6 +13,10 @@ class EditBoardInteractorTest {
     private static final class Storage implements EditBoardDataAccessInterface {
         private Board board = new Board("b1", "u1", "Original", List.of("p1"));
         private int writes;
+        public Optional<MovedBoards> movePin(MoveBoardPinInputData move) {
+            fail("A move with an unavailable pin must not reach storage.");
+            return Optional.empty();
+        }
         public Optional<Board> findByOwnerAndId(String userId, String boardId) {
             return board.getUserId().equals(userId) && board.getId().equals(boardId)
                     ? Optional.of(board) : Optional.empty();
@@ -34,6 +38,8 @@ class EditBoardInteractorTest {
         public void presentEditor(EditBoardEditorData data) { editor = data; }
         public void presentSaved(OpenBoardOutputData data) { saved = data; }
         public void presentBoardNotFound() { boardNotFound = true; }
+
+        public void presentMoved(OpenBoardOutputData source, OpenBoardOutputData destination) { saved = source; }
         public void presentError(String message) { error = message; }
     }
     private final Storage storage = new Storage();
@@ -41,6 +47,13 @@ class EditBoardInteractorTest {
     private final Photo photo = new Photo("photo", "Description", "image", "page", "Photographer", "profile", "download");
     private final EditBoardInteractor interactor = new EditBoardInteractor(storage,
             owner -> owner.equals("u1") ? List.of(new Pin("p1", owner, photo), new Pin("p2", owner, photo)) : List.of(), output);
+
+    @Test
+    void cannotMoveAPinOutsideTheOwnersSavedPins() {
+        interactor.movePin(new MoveBoardPinInputData("u1", "b1", "b2", "foreign"));
+        assertNotNull(output.error);
+        assertNull(output.saved);
+    }
 
     @Test
     void loadsOwnedPinsAndExistingSelection() {

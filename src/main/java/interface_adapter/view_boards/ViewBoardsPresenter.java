@@ -16,7 +16,7 @@ public class ViewBoardsPresenter implements ViewBoardsOutputBoundary {
     public void prepareSuccessView(ViewBoardsOutputData outputData) {
         BoardsState loadedState = new BoardsState();
         outputData.getBoards().forEach((id, name) ->
-                loadedState.addBoard(id, name, outputData.getPinCount(id)));
+                loadedState.addBoard(id, name, outputData.getPinCount(id), outputData.coverUrls(id)));
 
         var opened = viewModel.getState().getOpenedBoard();
         if (opened != null && loadedState.getBoards().containsKey(opened.id())) {

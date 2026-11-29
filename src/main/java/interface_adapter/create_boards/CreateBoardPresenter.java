@@ -16,13 +16,14 @@ public class CreateBoardPresenter implements CreateBoardOutputBoundary {
     public void prepareSuccessView(CreateBoardOutputData outputData) {
         BoardsState state = viewModel.getState();
         state.addBoard(outputData.getBoardId(), outputData.getBoardName());
+        viewModel.completeCreate("");
         viewModel.notifyStateChanged();
     }
 
     @Override
     public void prepareFailView(String error) {
         BoardsState state = viewModel.getState();
-        state.setError(error);
+        if (!viewModel.completeCreate(error)) state.setError(error);
         viewModel.notifyStateChanged();
     }
 }

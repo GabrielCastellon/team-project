@@ -39,9 +39,14 @@ public class BoardsView extends JPanel implements BoardsViewModelListener {
     private EditBoardEditorState shownEditor;
     private final ThumbnailLoader editThumbnails;
     private boolean addPinsOnly;
+    private String editingPinId;
+    private String loadingEditorBoard;
     private String pendingBoardEditId;
     private List<String> originalEditorPins;
     private final CardLayout screens = new CardLayout();
+    private final JPanel pages = new JPanel(screens);
+    private final JPanel notice = new JPanel(new BorderLayout(12, 0));
+    private final JLabel noticeText = new JLabel();
     private final BoardDetailView detail;
     private OpenedBoard displayedBoard;
 
@@ -98,16 +103,17 @@ public class BoardsView extends JPanel implements BoardsViewModelListener {
         this.deleteBoardController = deleteBoardController;
         this.editBoardController = editBoardController;
         this.editThumbnails = thumbnails;
-        setLayout(screens);
+        setLayout(new BorderLayout());
         this.openBoardController = openBoardController;
         this.detail = new BoardDetailView(thumbnails, () -> {
-            if (viewModel.isDeletePending()) {
+            if (viewModel.isDeletePending() || loadingEditorBoard != null || viewModel.getState().getEditor() != null) {
                 return;
             }
             viewModel.getState().clearOpenedBoard();
             viewModel.notifyStateChanged();
         }, editBoardController == null ? null : () -> beginEdit(false),
-                editBoardController == null ? null : () -> beginEdit(true));
+                editBoardController == null ? null : () -> beginEdit(true),
+                editBoardController == null ? null : pin -> beginEdit(false, pin.pinId()));
 
         this.createBoardController = createBoardController;
         this.viewModel = viewModel;
@@ -121,8 +127,19 @@ public class BoardsView extends JPanel implements BoardsViewModelListener {
         JPanel list = new JPanel(new BorderLayout());
         list.add(createHeader(), BorderLayout.NORTH);
         list.add(createScrollPane(), BorderLayout.CENTER);
-        add(list, "list");
-        add(detail, "detail");
+        pages.add(list, "list");
+        pages.add(detail, "detail");
+        add(pages, BorderLayout.CENTER);
+        notice.setBackground(new Color(255, 241, 240));
+        notice.setBorder(new EmptyBorder(8, 24, 8, 16));
+        noticeText.setForeground(PhotofyTheme.TEXT);
+        noticeText.setFont(PhotofyTheme.BUTTON);
+        notice.add(noticeText, BorderLayout.CENTER);
+        JButton dismiss = EditBoardDialog.pill("Dismiss", false);
+        dismiss.addActionListener(event -> notice.setVisible(false));
+        notice.add(dismiss, BorderLayout.EAST);
+        add(notice, BorderLayout.NORTH);
+        notice.setVisible(false);
 
         viewModel.addListener(this);
 
@@ -177,7 +194,7 @@ public class BoardsView extends JPanel implements BoardsViewModelListener {
     }
 
     private JMenuBar createSortMenu() {
-        JRadioButtonMenuItem byName = new JRadioButtonMenuItem("Name (A–Z)", true);
+        JRadioButtonMenuItem byName = new JRadioButtonMenuItem("Name (A-Z)", true);
         ButtonGroup choices = new ButtonGroup();
         choices.add(byName);
         choices.add(mostPins);
@@ -253,6 +270,7 @@ public class BoardsView extends JPanel implements BoardsViewModelListener {
     public void setCurrentUserId(String userId) {
         if (!Objects.equals(currentUserId, userId)) {
             pendingBoardEditId = null;
+            loadingEditorBoard = null;
             currentUserId = userId;
             viewModel.resetForAccountChange();
 
@@ -272,17 +290,23 @@ public class BoardsView extends JPanel implements BoardsViewModelListener {
     }
 
     private void beginEdit(boolean addOnly) {
+        beginEdit(addOnly, null);
+    }
+
+    private void beginEdit(boolean addOnly, String pinId) {
         BoardsState state = viewModel.getState();
         OpenedBoard board = state.getOpenedBoard();
         if (board != null && currentUserId != null && editBoardController != null
-                && state.getEditor() == null && !viewModel.isDeletePending()) {
+                && state.getEditor() == null && loadingEditorBoard == null && !viewModel.isDeletePending()) {
+            loadingEditorBoard = board.id();
+            editingPinId = pinId;
             addPinsOnly = addOnly;
             originalEditorPins = null;
             editBoardController.load(currentUserId, board.id());
         }
     }
 
-    private void showEditBoardDialog(EditBoardEditorState editor) {
+    private void showEditBoardDialog(EditBoardEditorState editor, String error) {
         BoardsState state = viewModel.getState();
         OpenedBoard board = state.getOpenedBoard();
         String owner = currentUserId;
@@ -292,10 +316,17 @@ public class BoardsView extends JPanel implements BoardsViewModelListener {
         if (originalEditorPins == null) {
             originalEditorPins = List.copyOf(editor.selectedPinIds());
         }
-        EditBoardDialog dialog = new EditBoardDialog();
+        EditBoardDialog dialog = new EditBoardDialog(error, state.getBoards());
         long accountVersion = viewModel.getAccountVersion();
-        boolean confirmed = dialog.show(this, editor, addPinsOnly, originalEditorPins,
-                editThumbnails, deleteBoardController != null);
+        boolean confirmed;
+        if (editingPinId == null) {
+            confirmed = dialog.show(this, editor, addPinsOnly, originalEditorPins,
+                    editThumbnails, deleteBoardController != null);
+        } else {
+            var pin = editor.availablePins().stream().filter(choice -> choice.pinId().equals(editingPinId)).findFirst();
+            confirmed = pin.isPresent() && originalEditorPins.contains(editingPinId)
+                    && dialog.editPin(this, editor, pin.get(), state.getBoards(), originalEditorPins, editThumbnails);
+        }
         state = viewModel.getState();
         if (!Objects.equals(owner, currentUserId) || state.getEditor() != editor
                 || accountVersion != viewModel.getAccountVersion()) {
@@ -313,6 +344,10 @@ public class BoardsView extends JPanel implements BoardsViewModelListener {
             shownEditor = null;
             return;
         }
+        if (dialog.getDestinationBoardId() != null) {
+            editBoardController.movePin(owner, editor.boardId(), dialog.getDestinationBoardId(), editingPinId);
+            return;
+        }
         var draft = new EditBoardEditorState(editor.boardId(), dialog.getName(),
                 editor.availablePins(), dialog.getSelectedPinIds());
         state.setEditor(draft);
@@ -321,15 +356,8 @@ public class BoardsView extends JPanel implements BoardsViewModelListener {
     }
 
     private void showCreateBoardDialog() {
-        String name = JOptionPane.showInputDialog(
-                this,
-                "Enter a board name:",
-                "Create board",
-                JOptionPane.PLAIN_MESSAGE);
-
-        if (name != null) {
-            createBoardController.execute(currentUserId, name);
-        }
+        String owner = currentUserId;
+        if (owner != null) CreateBoardDialog.show(this, viewModel, name -> createBoardController.execute(owner, name));
     }
 
     private JComponent createBoardCard(String boardId, String name, int pinCount) {
@@ -352,7 +380,7 @@ public class BoardsView extends JPanel implements BoardsViewModelListener {
         card.setPreferredSize(
                 new Dimension(CARD_WIDTH, CARD_HEIGHT));
 
-        JPanel cover = createBoardCover(card);
+        JPanel cover = createBoardCover(card, viewModel.getState().coverUrls(boardId));
         card.add(cover, BorderLayout.CENTER);
 
         JLabel nameLabel = new JLabel(name);
@@ -389,14 +417,7 @@ public class BoardsView extends JPanel implements BoardsViewModelListener {
                 Graphics2D g = (Graphics2D) graphics.create();
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                         RenderingHints.VALUE_ANTIALIAS_ON);
-                g.setColor(getModel().isRollover() ? new Color(243, 241, 238) : Color.WHITE);
-                g.fillRoundRect(0, 0, getWidth(), getHeight(), 12, 12);
-                g.translate((getWidth() - 18) / 2.0, (getHeight() - 18) / 2.0);
-                g.setColor(PhotofyTheme.TEXT);
-                g.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                g.drawPolygon(new int[]{2, 3, 13, 16, 16, 6},
-                        new int[]{16, 11, 1, 4, 5, 15}, 6);
-                g.drawLine(10, 4, 14, 8);
+                BoardArtwork.pencil(g, 0, 0);
                 g.dispose();
                 if (isFocusOwner()) {
                     Graphics2D focus = (Graphics2D) graphics.create();
@@ -477,8 +498,9 @@ public class BoardsView extends JPanel implements BoardsViewModelListener {
         return tile;
     }
 
-    private JPanel createBoardCover(JButton card) {
-        return new JPanel() {
+    private JPanel createBoardCover(JButton card, List<String> urls) {
+        BufferedImage[] images = new BufferedImage[3];
+        JPanel cover = new JPanel() {
             {
                 setOpaque(false);
                 setPreferredSize(new Dimension(240, 160));
@@ -514,6 +536,10 @@ public class BoardsView extends JPanel implements BoardsViewModelListener {
                 g.fillRect(split, height / 2,
                         width - split, height / 2);
 
+                BoardArtwork.fill(g, images[0], 0, 0, split - 2, height);
+                BoardArtwork.fill(g, images[1], split, 0, width - split, height / 2 - 2);
+                BoardArtwork.fill(g, images[2], split, height / 2, width - split, height - height / 2);
+
                 if (card.getModel().isRollover() || card.isFocusOwner()
                         || Boolean.TRUE.equals(card.getClientProperty("boardPencilHovered"))) {
                     g.setColor(new Color(0, 0, 0, 32));
@@ -523,6 +549,17 @@ public class BoardsView extends JPanel implements BoardsViewModelListener {
                 g.dispose();
             }
         };
+        if (editThumbnails != null) {
+            SwingTaskRunner<BufferedImage> tasks = new SwingTaskRunner<>();
+            for (int i = 0; i < urls.size() && i < images.length; i++) {
+                int slot = i;
+                tasks.run(() -> editThumbnails.load(urls.get(slot)), (photo, error) -> {
+                    images[slot] = photo;
+                    cover.repaint();
+                });
+            }
+        }
+        return cover;
     }
 
     private JPanel createEmptyState() {
@@ -562,30 +599,39 @@ public class BoardsView extends JPanel implements BoardsViewModelListener {
     public void stateChanged() {
         BoardsState state = viewModel.getState();
         OpenedBoard board = state.getOpenedBoard();
+        if (loadingEditorBoard != null && (board == null || !loadingEditorBoard.equals(board.id())
+                || state.getEditor() != null || !state.getErrorMessage().isEmpty())) {
+            loadingEditorBoard = null;
+        }
         if (board == null) {
             if (displayedBoard != null) {
                 detail.showBoard("", List.of());
             }
             renderBoards(state);
-            screens.show(this, "list");
+            screens.show(pages, "list");
         } else if (board != displayedBoard) {
             detail.showBoard(board.name(), board.pins());
-            screens.show(this, "detail");
+            screens.show(pages, "detail");
         }
         displayedBoard = board;
 
-        if (!state.getErrorMessage().isEmpty()) {
+        String error = state.getErrorMessage();
+        EditBoardEditorState editor = state.getEditor();
+        boolean openingEditor = editBoardController != null && editor != null && editor != shownEditor;
+        notice.setVisible(false);
+        if (!error.isEmpty()) {
             pendingBoardEditId = null;
-            String error = state.getErrorMessage();
             state.setError("");
-            JOptionPane.showMessageDialog(this, error, "Boards", JOptionPane.ERROR_MESSAGE);
+            if (!openingEditor) {
+                noticeText.setText(error);
+                notice.setVisible(true);
+            }
         }
-        EditBoardEditorState editor = viewModel.getState().getEditor();
         if (editor == null) {
             shownEditor = null;
-        } else if (editBoardController != null && editor != shownEditor) {
+        } else if (openingEditor) {
             shownEditor = editor;
-            SwingUtilities.invokeLater(() -> showEditBoardDialog(editor));
+            SwingUtilities.invokeLater(() -> showEditBoardDialog(editor, error));
         }
 
         if (pendingBoardEditId != null && board != null

@@ -8,8 +8,10 @@ import use_case.view_pins.ViewPinItem;
 // outputboundary is the interface called by the interactor
 public class ViewPinsPresenter implements ViewPinsOutputBoundary {
 
-    public record PinCard(String description, String imageURL, String photographer) {
-
+    public record PinCard(String description, String imageURL, String photographer, String pinId) {
+        public PinCard(String description, String imageURL, String photographer) {
+            this(description, imageURL, photographer, null);
+        }
     }
     //view interface describes two methods that the presenter calls; keeps swing out of interactor
     public interface View {
@@ -49,5 +51,3 @@ public class ViewPinsPresenter implements ViewPinsOutputBoundary {
         view.showError(message);
     }
 }
-
-

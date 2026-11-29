@@ -6,5 +6,7 @@ public interface EditBoardOutputBoundary {
     void presentEditor(EditBoardEditorData data);
     void presentSaved(OpenBoardOutputData data);
     void presentBoardNotFound();
+
+    void presentMoved(OpenBoardOutputData source, OpenBoardOutputData destination);
     void presentError(String message);
 }

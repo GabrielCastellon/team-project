@@ -41,7 +41,8 @@ public final class BoardsModule {
         JsonBoardDataAccessObject boardDAO = new JsonBoardDataAccessObject(file);
         BoardFactory boardFactory = new BoardFactory();
         SwingTaskRunner<Runnable> runner = new SwingTaskRunner<>();
-        BackgroundBoardRefresh refresh = new BackgroundBoardRefresh(boardDAO, viewModel, runner);
+        JsonPinDataAccessObject pinDAO = new JsonPinDataAccessObject(pinsFile);
+        BackgroundBoardRefresh refresh = new BackgroundBoardRefresh(boardDAO, pinDAO, viewModel, runner);
 
         CreateBoardInputBoundary backgroundCreate = new CreateBoardInputBoundary() {
             private boolean saving;
@@ -49,6 +50,7 @@ public final class BoardsModule {
             @Override
             public void execute(CreateBoardInputData inputData) {
                 if (saving) {
+                    presenter.prepareFailView("A board is being saved. Please try again in a moment.");
                     return;
                 }
                 saving = true;
@@ -96,9 +98,9 @@ public final class BoardsModule {
                 new ViewBoardsController(refresh);
 
         OpenBoardController openController = new OpenBoardController(new BackgroundOpenBoard(
-                boardDAO, new JsonPinDataAccessObject(pinsFile), new OpenBoardPresenter(viewModel), viewModel, runner));
+                boardDAO, pinDAO, new OpenBoardPresenter(viewModel), viewModel, runner));
         EditBoardController editController = new EditBoardController(new BackgroundEditBoard(
-                boardDAO, new JsonPinDataAccessObject(pinsFile), new EditBoardPresenter(viewModel),
+                boardDAO, pinDAO, new EditBoardPresenter(viewModel),
                 viewModel, new SwingTaskRunner<>(), refresh));
         DeleteBoardController deleteController = new DeleteBoardController(new BackgroundDeleteBoard(
                 boardDAO, new DeleteBoardPresenter(viewModel), viewModel, new SwingTaskRunner<>(), refresh));

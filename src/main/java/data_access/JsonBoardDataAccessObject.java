@@ -5,6 +5,7 @@ import com.google.gson.GsonBuilder;
 import entity.Board;
 import use_case.delete_boards.DeleteBoardDataAccessInterface;
 import use_case.edit_boards.EditBoardDataAccessInterface;
+import use_case.edit_boards.MoveBoardPinInputData;
 import use_case.create_boards.BoardDataAccessInterface;
 import use_case.view_boards.ViewBoardsDataAccessInterface;
 
@@ -101,6 +102,36 @@ public class JsonBoardDataAccessObject implements BoardDataAccessInterface, View
             writeBoards(boards);
         }
         return removed;
+    }
+
+    @Override
+    public synchronized Optional<MovedBoards> movePin(MoveBoardPinInputData move) {
+        List<Board> boards = readBoards();
+        Board source = null;
+        Board destination = null;
+        for (Board board : boards) {
+            if (board.getUserId().equals(move.userId())) {
+                if (board.getId().equals(move.sourceId())) source = board;
+                if (board.getId().equals(move.destinationId())) destination = board;
+            }
+        }
+        if (source == null || destination == null || source == destination) return Optional.empty();
+        boolean alreadyAtDestination = destination.getPinIds().contains(move.pinId());
+        if (!source.getPinIds().contains(move.pinId())) {
+            return alreadyAtDestination ? Optional.of(new MovedBoards(source, destination)) : Optional.empty();
+        }
+        Board updatedSource = new Board(source.getId(), source.getUserId(), source.getName(),
+                source.getPinIds().stream().filter(id -> !id.equals(move.pinId())).toList());
+        boards.set(boards.indexOf(source), updatedSource);
+        if (!alreadyAtDestination) {
+            List<String> ids = new ArrayList<>(destination.getPinIds());
+            ids.add(move.pinId());
+            Board updated = new Board(destination.getId(), destination.getUserId(), destination.getName(), ids);
+            boards.set(boards.indexOf(destination), updated);
+            destination = updated;
+        }
+        writeBoards(boards);
+        return Optional.of(new MovedBoards(updatedSource, destination));
     }
 
     private void writeBoards(List<Board> boards) {

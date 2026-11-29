@@ -3,6 +3,8 @@ package view;
 import javax.swing.*;
 import java.awt.*;
 import java.awt.image.BufferedImage;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
@@ -13,6 +15,7 @@ import interface_adapter.discovery.DiscoveryPresenter.ThumbnailLoader;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.Locale;
+import java.util.function.Consumer;
 
 /*View saved pins then display the current user's collection. End of Part 3 in sequence UML marks
 selected photo saved. Opening pins - PinsView.showPins(...) puts their descriptions on screen.
@@ -25,6 +28,7 @@ public class PinsView extends JPanel implements ViewPinsPresenter.View {
     private final DefaultListModel<PinCard> pins = new DefaultListModel<>();
     private final DefaultListModel<PinCard> visiblePins = new DefaultListModel<>();
     private final boolean boardGallery;
+    private int hoveredPin = -1;
     private final JLabel status = new JLabel();
     private final ThumbnailLoader thumbnailLoader;
     //maps icon to photo URL
@@ -39,6 +43,10 @@ public class PinsView extends JPanel implements ViewPinsPresenter.View {
     }
 
     PinsView(ThumbnailLoader thumbnailLoader, boolean boardGallery) {
+        this(thumbnailLoader, boardGallery, null);
+    }
+
+    PinsView(ThumbnailLoader thumbnailLoader, boolean boardGallery, Consumer<PinCard> editPin) {
         super(new BorderLayout());
         this.thumbnailLoader = thumbnailLoader;
         this.boardGallery = boardGallery;
@@ -50,7 +58,18 @@ public class PinsView extends JPanel implements ViewPinsPresenter.View {
                 BorderFactory.createEmptyBorder(10,10,10,10)
         ));
 
-        JLabel thumbnail = new JLabel("Photo preview", SwingConstants.CENTER);
+        JLabel thumbnail = new JLabel("Photo preview", SwingConstants.CENTER) {
+            @Override protected void paintComponent(Graphics graphics) {
+                super.paintComponent(graphics);
+                if (Boolean.TRUE.equals(getClientProperty("showPencil"))) {
+                    Graphics2D g = (Graphics2D) graphics.create();
+                    g.setColor(new Color(0, 0, 0, 35));
+                    g.fillRoundRect(0, 0, getWidth(), getHeight(), 22, 22);
+                    BoardArtwork.pencil(g, getWidth() - 38, getHeight() - 38);
+                    g.dispose();
+                }
+            }
+        };
         thumbnail.setPreferredSize(new Dimension(240, 140));
         JLabel caption = new JLabel();
         JLabel credit = new JLabel();
@@ -74,6 +93,7 @@ public class PinsView extends JPanel implements ViewPinsPresenter.View {
         credit.putClientProperty("html.disable", true);
 
         list.setCellRenderer((rows, item, index, isSelected, hasFocus) -> {
+            thumbnail.putClientProperty("showPencil", editPin != null && (index == hoveredPin || (hoveredPin < 0 && hasFocus)));
             String url = item.imageURL();
             ImageIcon icon = thumbnails.get(url);
             thumbnail.setIcon(icon); //Swing reuses this label for every row
@@ -90,7 +110,7 @@ public class PinsView extends JPanel implements ViewPinsPresenter.View {
 
             Color background = rows.getBackground();
             Color foreground = rows.getForeground();
-            if(isSelected) {
+            if(isSelected && !boardGallery) {
                 background = rows.getSelectionBackground();
                 foreground = rows.getSelectionForeground();
             }
@@ -100,6 +120,7 @@ public class PinsView extends JPanel implements ViewPinsPresenter.View {
             credit.setForeground(foreground);
             return card;
         });
+        if (boardGallery && editPin != null) installPinEditing(list, editPin);
         JScrollPane scroll = new JScrollPane(list);
         if (boardGallery) {
             scroll.setBorder(null);
@@ -111,8 +132,52 @@ public class PinsView extends JPanel implements ViewPinsPresenter.View {
         if (!boardGallery) add(status, BorderLayout.SOUTH);
     }
 
+    private void installPinEditing(JList<PinCard> list, Consumer<PinCard> editPin) {
+        list.getAccessibleContext().setAccessibleDescription("Use the arrow keys to select a pin. Press Enter to edit it.");
+        MouseAdapter mouse = new MouseAdapter() {
+            private void track(MouseEvent event) {
+                Point point = event.getPoint();
+                int index = list.locationToIndex(point);
+                Rectangle cell = index < 0 ? null : list.getCellBounds(index, index);
+                int next = cell != null && cell.contains(point) ? index : -1;
+                if (hoveredPin != next) {
+                    hoveredPin = next;
+                    list.repaint();
+                }
+                boolean onPencil = next >= 0 && pencilBounds(cell).contains(point);
+                list.setCursor(Cursor.getPredefinedCursor(onPencil ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
+            }
+            @Override public void mouseMoved(MouseEvent event) { track(event); }
+            @Override public void mouseEntered(MouseEvent event) { track(event); }
+            @Override public void mouseExited(MouseEvent event) {
+                hoveredPin = -1;
+                list.repaint();
+            }
+            @Override public void mouseClicked(MouseEvent event) {
+                int index = list.locationToIndex(event.getPoint());
+                if (SwingUtilities.isLeftMouseButton(event) && index >= 0
+                        && pencilBounds(list.getCellBounds(index, index)).contains(event.getPoint())) {
+                    editPin.accept(list.getModel().getElementAt(index));
+                }
+            }
+        };
+        list.addMouseListener(mouse);
+        list.addMouseMotionListener(mouse);
+        list.getInputMap().put(KeyStroke.getKeyStroke("ENTER"), "editBoardPin");
+        list.getActionMap().put("editBoardPin", new AbstractAction() {
+            @Override public void actionPerformed(java.awt.event.ActionEvent event) {
+                if (list.getSelectedValue() != null) editPin.accept(list.getSelectedValue());
+            }
+        });
+    }
+
+    private static Rectangle pencilBounds(Rectangle cell) {
+        return new Rectangle(cell.x + 188 - 38, cell.y + 4 + 158 - 38, 30, 30);
+    }
+
     int filterPins(String text) {
         String query = text.strip().toLowerCase(Locale.ROOT);
+        hoveredPin = -1;
         visiblePins.clear();
         for (int i = 0; i < pins.size(); i++) {
             PinCard pin = pins.get(i);
@@ -127,16 +192,12 @@ public class PinsView extends JPanel implements ViewPinsPresenter.View {
         if (boardGallery) {
             int width = 188;
             int height = 158;
-            double ratio = Math.max((double) width / photo.getWidth(), (double) height / photo.getHeight());
-            int w = (int) Math.ceil(photo.getWidth() * ratio);
-            int h = (int) Math.ceil(photo.getHeight() * ratio);
             BufferedImage cropped = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
             Graphics2D g = cropped.createGraphics();
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g.fillRoundRect(0, 0, width, height, 22, 22);
             g.setComposite(AlphaComposite.SrcIn);
-            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-            g.drawImage(photo, (width - w) / 2, (height - h) / 2, w, h, null);
+            BoardArtwork.fill(g, photo, 0, 0, width, height);
             g.dispose();
             return new ImageIcon(cropped);
         }
@@ -201,5 +262,3 @@ public class PinsView extends JPanel implements ViewPinsPresenter.View {
         status.setText(message);
     }
 }
-
-

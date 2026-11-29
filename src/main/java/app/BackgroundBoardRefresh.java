@@ -1,6 +1,8 @@
 package app;
 
 import interface_adapter.boards.BoardsViewModel;
+import use_case.view_pins.ViewPinsDataAccessInterface;
+import java.util.List;
 import interface_adapter.discovery.TaskRunner;
 import interface_adapter.view_boards.ViewBoardsPresenter;
 import use_case.view_boards.ViewBoardsDataAccessInterface;
@@ -12,6 +14,7 @@ import use_case.view_boards.ViewBoardsOutputData;
 
 final class BackgroundBoardRefresh implements ViewBoardsInputBoundary {
     private final ViewBoardsDataAccessInterface boardDAO;
+    private final ViewPinsDataAccessInterface pins;
     private final BoardsViewModel viewModel;
     private final ViewBoardsPresenter presenter;
     private final TaskRunner<Runnable> runner;
@@ -20,6 +23,12 @@ final class BackgroundBoardRefresh implements ViewBoardsInputBoundary {
 
     BackgroundBoardRefresh(ViewBoardsDataAccessInterface boardDAO, BoardsViewModel viewModel,
                            TaskRunner<Runnable> runner) {
+        this(boardDAO, owner -> List.of(), viewModel, runner);
+    }
+
+    BackgroundBoardRefresh(ViewBoardsDataAccessInterface boardDAO, ViewPinsDataAccessInterface pins,
+                           BoardsViewModel viewModel, TaskRunner<Runnable> runner) {
+        this.pins = pins;
         this.boardDAO = boardDAO;
         this.viewModel = viewModel;
         this.presenter = new ViewBoardsPresenter(viewModel);
@@ -67,7 +76,7 @@ final class BackgroundBoardRefresh implements ViewBoardsInputBoundary {
         }
 
         LoadResult result = new LoadResult();
-        new ViewBoardsInteractor(boardDAO, result).execute(inputData);
+        new ViewBoardsInteractor(boardDAO, pins, result).execute(inputData);
         return result.updateView;
     }
 }

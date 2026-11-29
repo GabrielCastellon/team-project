@@ -83,6 +83,39 @@ public final class EditBoardInteractor implements EditBoardInputBoundary {
         outputBoundary.presentSaved(saved);
     }
 
+    @Override
+    public void movePin(MoveBoardPinInputData move) {
+        if (move.userId() == null || move.userId().isBlank()) {
+            outputBoundary.presentBoardNotFound();
+            return;
+        }
+        OpenBoardOutputData source;
+        OpenBoardOutputData destination;
+        try {
+            Map<String, PinSummary> pins = ownedPins(move.userId());
+            if (!pins.containsKey(move.pinId())) {
+                outputBoundary.presentError("This saved pin is no longer available.");
+                return;
+            }
+            var result = boardDAO.movePin(move);
+            if (result.isEmpty()) {
+                outputBoundary.presentError("The pin or selected board is no longer available for this move.");
+                return;
+            }
+            source = boardSummary(result.get().source(), pins);
+            destination = boardSummary(result.get().destination(), pins);
+        } catch (RuntimeException failure) {
+            outputBoundary.presentError("Could not move this pin. Please try again.");
+            return;
+        }
+        outputBoundary.presentMoved(source, destination);
+    }
+
+    private static OpenBoardOutputData boardSummary(Board board, Map<String, PinSummary> pins) {
+        return new OpenBoardOutputData(board.getId(), board.getName(), board.getPinIds().stream()
+                .filter(pins::containsKey).map(pins::get).toList());
+    }
+
     private Map<String, PinSummary> ownedPins(String userId) {
         Map<String, PinSummary> result = new LinkedHashMap<>();
         for (Pin pin : pinDAO.findByOwnerId(userId)) {
