@@ -61,6 +61,19 @@ class ViewBoardsInteractorTest {
         assertNull(presenter.result);
     }
 
+    @Test
+    void coversFollowBoardOrderSkipMissingPinsAndStopAfterThree() {
+        Board board = new Board("b", "gabe", "Food", List.of("3", "missing", "1", "4", "2"));
+        var interactor = new ViewBoardsInteractor(owner -> List.of(board), owner -> {
+            assertEquals("gabe", owner);
+            return List.of("1", "2", "3", "4").stream().map(id -> new entity.Pin(id, owner,
+                    new entity.Photo(id, "Same title", "image-" + id, "", "", "", ""))).toList();
+        }, presenter);
+        interactor.execute(new ViewBoardsInputData("gabe"));
+        assertEquals(List.of("image-3", "image-1", "image-4"), presenter.result.coverUrls("b"));
+        assertEquals(List.of(), presenter.result.coverUrls("unknown"));
+    }
+
     private static class FakePresenter implements ViewBoardsOutputBoundary {
         private ViewBoardsOutputData result;
         private String error;

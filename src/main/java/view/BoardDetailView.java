@@ -6,6 +6,7 @@ import java.awt.*;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
 import java.util.List;
+import java.util.function.Consumer;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import javax.swing.event.DocumentEvent;
@@ -33,15 +34,20 @@ final class BoardDetailView extends JPanel {
     }
 
     BoardDetailView(ThumbnailLoader thumbnails, Runnable goBack, Runnable editBoard, Runnable addPins) {
+        this(thumbnails, goBack, editBoard, addPins, null);
+    }
+
+    BoardDetailView(ThumbnailLoader thumbnails, Runnable goBack, Runnable editBoard, Runnable addPins,
+                    Consumer<PinCard> editPin) {
         super(new BorderLayout(0, 20));
         setBackground(Color.WHITE);
         setBorder(new EmptyBorder(24, 32, 24, 32));
-        gallery = new PinsView(thumbnails, true);
+        gallery = new PinsView(thumbnails, true, editPin);
 
         JPanel header = new JPanel();
         header.setOpaque(false);
         header.setLayout(new BoxLayout(header, BoxLayout.Y_AXIS));
-        JButton back = new JButton("‹  Boards") {
+        JButton back = new JButton("<  Boards") {
             @Override protected void paintComponent(Graphics g) {
                 Graphics2D p = smooth(g);
                 p.setColor(getModel().isRollover() || isFocusOwner() ? new Color(225, 224, 220) : new Color(243, 242, 239));

@@ -5,10 +5,12 @@ import interface_adapter.edit_boards.EditBoardEditorState;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.List;
 
 public class BoardsState {
     private final Map<String, String> boards = new LinkedHashMap<>();
     private final Map<String, Integer> pinCounts = new LinkedHashMap<>();
+    private final Map<String, List<String>> covers = new LinkedHashMap<>();
     private OpenedBoard openedBoard;
     private EditBoardEditorState editor;
 
@@ -50,6 +52,7 @@ public class BoardsState {
     public void removeBoard(String boardId) {
         boards.remove(boardId);
         pinCounts.remove(boardId);
+        covers.remove(boardId);
         if (openedBoard != null && openedBoard.id().equals(boardId)) {
             clearOpenedBoard();
         } else if (editor != null && editor.boardId().equals(boardId)) {
@@ -62,6 +65,15 @@ public class BoardsState {
     }
 
     public void addBoard(String boardId, String boardName, int pinCount) {
+        addBoard(boardId, boardName, pinCount, List.of());
+    }
+
+    public List<String> coverUrls(String boardId) {
+        return covers.getOrDefault(boardId, List.of());
+    }
+
+    public void addBoard(String boardId, String boardName, int pinCount, List<String> urls) {
+        covers.put(boardId, List.copyOf(urls));
         boards.put(boardId, boardName);
         pinCounts.put(boardId, pinCount);
         errorMessage = "";

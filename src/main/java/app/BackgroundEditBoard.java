@@ -32,12 +32,21 @@ final class BackgroundEditBoard implements EditBoardInputBoundary {
 
     @Override
     public void load(String userId, String boardId) {
+        if (busy) {
+            presenter.presentError("A board change is finishing. Please try again.");
+            return;
+        }
         execute(userId, boardId, interactor -> interactor.load(userId, boardId));
     }
 
     @Override
     public void save(EditBoardInputData data) {
         execute(data.userId(), data.boardId(), interactor -> interactor.save(data));
+    }
+
+    @Override
+    public void movePin(MoveBoardPinInputData move) {
+        execute(move.userId(), move.sourceId(), interactor -> interactor.movePin(move));
     }
 
     private void execute(String userId, String boardId, Consumer<EditBoardInteractor> operation) {
@@ -85,6 +94,11 @@ final class BackgroundEditBoard implements EditBoardInputBoundary {
 
             public void presentBoardNotFound() {
                 update = presenter::presentBoardNotFound;
+            }
+
+            public void presentMoved(OpenBoardOutputData source, OpenBoardOutputData destination) {
+                saved = true;
+                update = () -> presenter.presentMoved(source, destination);
             }
 
             public void presentError(String message) {
