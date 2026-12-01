@@ -17,12 +17,15 @@ import java.util.Set;
 import java.util.Locale;
 import java.util.function.Consumer;
 
-/*View saved pins then display the current user's collection. End of Part 3 in sequence UML marks
-selected photo saved. Opening pins - PinsView.showPins(...) puts their descriptions on screen.
-Owner lookup - findByOwnerId(ownerId) matches pin to owner. Swing receives the pin description and
-determines how to display them in List<String>. Separate responsibility from JSON storage or login.
+/**
+ * Displays pin cards with photo descriptions, photographer credit, and thumbnails.
+ * PinsView shows cards immediately and loads their thumbnails in the background.
+ * End of Part 3 in sequence UML marks the selected photo saved.
+ * Opening pins - PinsView.showPins(...) puts their descriptions on screen.
+ * Owner lookup - findByOwnerId(ownerId) matches pin to owner.
+ * Swing receives the pin description and determines how to display them in List<PinCard>.
+ * Separate responsibility from JSON storage or login. Inherits from JPanel
  */
-//inherits from JPanel
 public class PinsView extends JPanel implements ViewPinsPresenter.View {
     //field for visible rows
     private final DefaultListModel<PinCard> pins = new DefaultListModel<>();

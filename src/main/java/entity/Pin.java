@@ -12,6 +12,15 @@ public class Pin {
     private String title;
     private List<String> tags;
 
+    /**
+     * Creates a pin for given owner and source photo.
+     * Pin starts with an empty title, empty description and no tags.
+     * @param pinId is the ID of this pin
+     * @param ownerId is the ID of user that owns the pin
+     * @param photo is the source photo the owner selected
+     * @throws NullPointerException if any argument is null
+     * @throws IllegalStateException if either ID is empty or contains only white spaces
+     */
     public Pin(String pinId, String ownerId, Photo photo){
         this.pinId = Objects.requireNonNull(pinId, "pinId is required.");
         this.ownerId = Objects.requireNonNull(ownerId, "ownerId is required.");
