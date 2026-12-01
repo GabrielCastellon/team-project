@@ -12,7 +12,10 @@ import java.nio.file.NoSuchFileException;
 import java.util.ArrayList;
 import java.util.List;
 
-
+/**
+ * Stores pins in a JSON file and retrieves them by owner.
+ * Missing file is treated as an empty collection.
+ */
 public class JsonPinDataAccessObject implements PinDataAccessInterface, ViewPinsDataAccessInterface{
     private final Path file;
     private final Gson gson = new Gson();
@@ -21,7 +24,12 @@ public class JsonPinDataAccessObject implements PinDataAccessInterface, ViewPins
         this.file = file;
     }
 
-    //Part 2A: DAO checking if photo already exists in storage
+    /**
+     * Part 2A: DAO checking if photo already exists in storage
+     * @param ownerId is the ID of the user
+     * @param photoId is the ID of the source photo
+     * @return true if their exists a pin matching both owner ID and photo ID
+     */
     @Override
     public boolean existsByOwnerAndPhotoId(String ownerId, String photoId) {
         JsonArray pins = readPins();
@@ -38,7 +46,8 @@ public class JsonPinDataAccessObject implements PinDataAccessInterface, ViewPins
                 return true;
             }
         }
-        return false; //otherwise, doesn't exist in memory and proceed with save next steps
+        //No stored pin matches both the owner ID and the photo ID
+        return false;
     }
 
     //part 2C: DAO for save(pin) implementation; makes pin available next time program opens file
