@@ -19,7 +19,7 @@ public class Pin {
      * @param ownerId is the ID of user that owns the pin
      * @param photo is the source photo the owner selected
      * @throws NullPointerException if any argument is null
-     * @throws IllegalStateException if either ID is empty or contains only white spaces
+     * @throws IllegalArgumentException if either ID is empty or contains only white spaces
      */
     public Pin(String pinId, String ownerId, Photo photo){
         this.pinId = Objects.requireNonNull(pinId, "pinId is required.");

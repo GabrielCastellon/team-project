@@ -23,7 +23,7 @@ import java.util.function.Consumer;
  * End of Part 3 in sequence UML marks the selected photo saved.
  * Opening pins - PinsView.showPins(...) puts their descriptions on screen.
  * Owner lookup - findByOwnerId(ownerId) matches pin to owner.
- * Swing receives the pin description and determines how to display them in List<PinCard>.
+ * Swing receives the pin description and determines how to display them in {@code List<PinCard>}.
  * Separate responsibility from JSON storage or login. Inherits from JPanel
  */
 public class PinsView extends JPanel implements ViewPinsPresenter.View {
