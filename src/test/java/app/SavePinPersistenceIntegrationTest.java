@@ -18,17 +18,20 @@ import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-//integration test for pr 17, 18: testing if first save makes second lookup true for saved pin
-//real interactor now working with real DAO (but still using fake implementation of output boundary
-//2A -> 2B -> 2C -> 2D first request creates pin and sends success message to output boundary
-//2A -> 4A second request lookup finds the first pin and interactor reports already saved
+/**
+ * integration test for pr 17, 18: testing if first save makes second lookup true for saved pin
+ * real interactor now working with real DAO (but still using fake implementation of output boundary
+ * 2A -> 2B -> 2C -> 2D first request creates pin and sends success message to output boundary
+ * 2A -> 4A second request lookup finds the first pin and interactor reports already saved
+ */
 public class SavePinPersistenceIntegrationTest {
-    //test a real temporary folder; both requests use same pins.json inside
-    //creating second DAO simulates reopening storage; lookup finds pin first request wrote
+    /**test a real temporary folder; both requests use same pins.json
+     * creating second DAO simulates reopening storage
+     * lookup finds the pin first request wrote*/
     @TempDir
     Path directory;
 
-    //integration test; IOException for case where JSON readString does not work
+    /**integration test; IOException for case where JSON readString does not work*/
     @Test
     void testSecondSaveRequest() throws IOException{
         Path file = directory.resolve("pins.json"); //path that holds saved pins DAO will save
@@ -42,6 +45,7 @@ public class SavePinPersistenceIntegrationTest {
         JsonPinDataAccessObject storage = new JsonPinDataAccessObject(file);
 
         RecordOutputBoundary firstPresenter = new RecordOutputBoundary(); //fake presenter
+        //call interactor directly
         SavePinInteractor interactor = new SavePinInteractor(storage, firstPresenter);
 
         interactor.execute(request); //UML 2A successful first request --> pin creation -> display
@@ -50,8 +54,9 @@ public class SavePinPersistenceIntegrationTest {
         assertNotNull(firstPresenter.successData);
         assertEquals("121", firstPresenter.successData.getPhotoId());
 
-        //next test 2A -> 4A; interactor and DAO behavior for case where pin already saved
-        //file points to JSON object the first save wrote; request contains same owner & photo ID
+        /*Next test 2A -> 4A; interactor and DAO behavior for case where pin already saved file
+        points to JSON object the first save wrote; request contains same owner & photo ID
+         */
         JsonPinDataAccessObject reopenedStorage = new JsonPinDataAccessObject(file);
         RecordOutputBoundary secondPresenter = new RecordOutputBoundary();
         SavePinInteractor secondInteractor = new
@@ -71,7 +76,6 @@ public class SavePinPersistenceIntegrationTest {
         JsonObject savedPin = pins.get(0).getAsJsonObject();
         assertEquals(firstPresenter.successData.getPinId(), savedPin.get("pinId").getAsString());
         //tests if retrieved DAO is the same pin as what output boundary receives from interactor
-
     }
 
     private static class RecordOutputBoundary implements SavePinOutputBoundary {

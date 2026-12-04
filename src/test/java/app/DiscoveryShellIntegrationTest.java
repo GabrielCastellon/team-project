@@ -2,17 +2,21 @@ package app;
 
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.image.BufferedImage;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
-import javax.swing.JLabel;
-import javax.swing.JPanel;
-import javax.swing.JTabbedPane;
-import javax.swing.SwingUtilities;
+import javax.swing.*;
 
+import interface_adapter.discovery.DiscoveryPresenter;
+import interface_adapter.save_pin.SavePinController;
+import interface_adapter.save_pin.SavePinPresenter;
+import interface_adapter.save_pin.SavePinViewModel;
 import interface_adapter.view_pins.ViewPinsPresenter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import use_case.save_pin.SavePinInteractor;
 import view.DiscoveryView;
 import view.MainView;
 import view.AuthPanel;
@@ -24,8 +28,6 @@ import entity.Photo;
 import entity.Pin;
 import entity.InMemorySessionManager;
 import entity.User;
-import javax.swing.JList;
-import javax.swing.JScrollPane;
 
 /** Exercises the real module inside the shared shell without credentials or HTTP calls. */
 class DiscoveryShellIntegrationTest {
@@ -137,6 +139,60 @@ class DiscoveryShellIntegrationTest {
         });
     }
 
+    /**
+     * Checks that clicking real Save button twice shows appropriate Discovery integration
+     */
+    @Test
+    void testDiscoveryButtonSecondSaveRequest() throws Exception{
+        String ownerId = "alex"; // one owner
+        Photo photo = new Photo("cat", "Gipsy the Cat", "cat.jpg", "cat-page",
+                "Manja", "manja-page", "cat-download");
+        JsonPinDataAccessObject storage = new JsonPinDataAccessObject(
+                directory.resolve("pins.json"));
+        SavePinViewModel viewModel = new SavePinViewModel();
+        SavePinPresenter presenter = new SavePinPresenter(viewModel);
+        SavePinInteractor interactor = new SavePinInteractor(storage, presenter);
+        SavePinController controller = new SavePinController(interactor);
+
+        SwingUtilities.invokeAndWait(new Runnable() {
+            @Override
+            public void run() {
+                DiscoveryView discovery = new DiscoveryView("test",viewModel);
+
+                //Give the card's save button its action before displaying the card
+                discovery.setSaveAction(new DiscoveryView.SaveAction() {
+                    @Override
+                    public void save(Photo photo) {
+                        controller.execute(ownerId, photo); //upon click, controller is invoked
+                    }
+                });
+
+                //Display test photo without downloading thumbnail
+                DiscoveryPresenter.ThumbnailLoader noThumbnail = new
+                        DiscoveryPresenter.ThumbnailLoader() {
+                    @Override
+                    public BufferedImage load(String url){
+                        return null;
+                    }
+                };
+                DiscoveryPresenter discoveryPresenter = new DiscoveryPresenter(
+                        noThumbnail, discovery);
+                discovery.show(discoveryPresenter.cards(List.of(photo),null),"Ready");
+
+                AbstractButton save = button(discovery, "Save");
+                assertNotNull(save, "Photo card should have a save button");
+
+                save.doClick();
+                assertTrue(containsLabel(discovery, "Saved"));
+                assertTrue(storage.existsByOwnerAndPhotoId(ownerId, photo.id()));
+
+                save.doClick();
+                assertTrue(containsLabel(discovery, "Already saved"));
+                assertTrue(containsLabel(discovery, "Saved"));
+                assertEquals(1, storage.findByOwnerId(ownerId).size());
+            }
+        });
+    }
 
     private static JPanel content(JTabbedPane tabs) {
         return (JPanel) ((JPanel) tabs.getSelectedComponent()).getComponent(0);
@@ -152,5 +208,26 @@ class DiscoveryShellIntegrationTest {
             }
         }
         return false;
+    }
+
+    /**
+     * Looks through nested panels for a button with the requested text
+     * @param container is the container to search including nested panels
+     * @param text is the button text to match
+     * @return the matching button, or null if none found
+     */
+    private static AbstractButton button(Container container, String text) {
+        for (Component component : container.getComponents()) {
+            if (component instanceof AbstractButton button && text.equals(button.getText())) {
+                return button;
+            }
+            if (component instanceof Container child) {
+                AbstractButton found = button(child, text);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
     }
 }
