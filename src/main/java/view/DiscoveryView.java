@@ -12,6 +12,8 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.awt.Image;
+import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
 import java.net.URI;
 import java.util.Arrays;
 import java.util.List;
@@ -276,7 +278,12 @@ public final class DiscoveryView extends JPanel implements DiscoveryPresenter.Vi
 
     private static JButton button(String text, Runnable action) {
         JButton button = new JButton(text);
-        button.addActionListener(event -> action.run());
+        button.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {  //method Swing calls when someone clicks
+                action.run(); //runs action for particular button
+            }
+        });
         return button;
     }
 
