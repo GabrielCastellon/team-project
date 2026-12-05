@@ -4,11 +4,10 @@ import com.google.gson.*;
 import entity.Pin;
 import use_case.save_pin.PinDataAccessInterface;
 import use_case.view_pins.ViewPinsDataAccessInterface;
-import java.nio.file.Path;
+
+import java.nio.file.*;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.NoSuchFileException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -59,8 +58,24 @@ public class JsonPinDataAccessObject implements PinDataAccessInterface, ViewPins
 
         String json = pins.toString(); //produces text to save
         try {
-            Files.writeString(file, json); //saves to disk
-        } catch (IOException ex){ //4B persistence failure
+            //getParent() provides folder of pins.json; empty tempFile is created
+            Path tempFile = Files.createTempFile(file.toAbsolutePath().getParent(),
+                    "pins-", ".tmp");
+            try {
+                //save json records into temp file; could fail during write
+                Files.writeString(tempFile, json);
+                try {
+                    //replaces pins.json with tempFile
+                    Files.move(tempFile, file, StandardCopyOption.ATOMIC_MOVE,
+                            StandardCopyOption.REPLACE_EXISTING);
+                } catch (AtomicMoveNotSupportedException ex) {
+                    //try regular replacement instead
+                    Files.move(tempFile, file, StandardCopyOption.REPLACE_EXISTING);
+                }
+            } finally {
+                Files.deleteIfExists(tempFile);
+            }
+        } catch (IOException ex) { //4B persistence failure
             throw new IllegalStateException("Could not save pin", ex);
         }
     }
